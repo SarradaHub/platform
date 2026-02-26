@@ -52,23 +52,42 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Node.js
+      - name: Check for Node project
+        id: node_project
+        run: |
+          has_package='false'
+          has_lock='false'
+          [ -f package.json ] && has_package='true'
+          [ -f package-lock.json ] && has_lock='true'
+          echo "has_package=$has_package" >> $GITHUB_OUTPUT
+          echo "has_lock=$has_lock" >> $GITHUB_OUTPUT
+
+      - name: Setup Node.js (with cache)
+        if: steps.node_project.outputs.has_lock == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: ${{ inputs.node-version }}
           cache: npm
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
+      - name: Setup Node.js (no cache)
+        if: steps.node_project.outputs.has_lock != 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ inputs.node-version }}
+
       - name: Install dependencies
+        if: steps.node_project.outputs.has_package == 'true'
         run: npm ci
 
       - name: Run npm audit
+        if: steps.node_project.outputs.has_package == 'true'
         run: |
           npm audit --audit-level=${{ inputs.audit-level }} --json > audit-results.json || true
           npm audit --audit-level=${{ inputs.audit-level }}
 
       - name: Check for high severity vulnerabilities
-        if: ${{ inputs.fail-on-high }}
+        if: steps.node_project.outputs.has_package == 'true' && inputs.fail-on-high
         run: |
           if npm audit --audit-level=high --json | jq -e '.vulnerabilities | length > 0' > /dev/null; then
             echo "❌ High severity vulnerabilities found"
@@ -78,7 +97,7 @@ jobs:
           fi
 
       - name: Upload audit results
-        if: always()
+        if: always() && steps.node_project.outputs.has_package == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: npm-audit-results
@@ -128,19 +147,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Check for package-lock.json (CodeQL)
+        if: contains(inputs.codeql-languages, 'javascript')
+        id: codeql_node
+        run: |
+          lock='false'
+          [ -f "${{ inputs.working-directory }}/package-lock.json" ] && lock='true'
+          echo "has_lock=$lock" >> $GITHUB_OUTPUT
+
       # CodeQL init accepts a comma-separated string (e.g. "ruby,javascript"). Do not use split() - it is not available in GitHub Actions expressions.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ inputs.codeql-languages }}
 
-      - name: Setup Node.js
-        if: inputs.codeql-languages == 'javascript'
+      - name: Setup Node.js (with cache)
+        if: contains(inputs.codeql-languages, 'javascript') && steps.codeql_node.outputs.has_lock == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: ${{ inputs.node-version }}
           cache: npm
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Setup Node.js (no cache)
+        if: contains(inputs.codeql-languages, 'javascript') && steps.codeql_node.outputs.has_lock != 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ inputs.node-version }}
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
