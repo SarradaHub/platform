@@ -15,9 +15,12 @@ export * from './components/Radio';
 export * from './components/Textarea';
 export * from './components/Label';
 export * from './components/Navbar';
+export * from './components/Footer';
 export * from './components/Sidebar';
 export * from './components/Table';
 export * from './components/List';
+export * from './components/Container';
+export * from './components/LoadingSpinner';
 
 // Tokens
 export * from './tokens';

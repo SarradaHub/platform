@@ -116,11 +116,18 @@ jobs:
         if: ${{ inputs.build-command != '' }}
         run: ${{ inputs.build-command }}
 
+      - name: Prepare build paths
+        id: build_paths
+        run: |
+          # Convert comma-separated to newline-separated (split/join not available in GitHub Actions expressions)
+          echo "paths<<EOF" >> $GITHUB_OUTPUT
+          echo "${{ inputs.build-paths }}" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: build-artifacts-${{ needs.create-release.outputs.tag_name }}
-          path: |
-            ${{ join(split(inputs.build-paths, ','), '\n            ') }}
+          path: ${{ steps.build_paths.outputs.paths }}
           retention-days: 30
 
